@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Simulator Barista: Tujuh Hari di Kedai</title>
-<meta name="claude:search" content="Game simulator barista. Pemain meracik kopi sesuai pesanan, menghentikan seduhan espresso tepat waktu, melayani antrean pelanggan selama tujuh hari, dan membeli peningkatan kedai.">
+<title>Simulator Barista: Sekolah Kopi Tanpa Batas</title>
+<meta name="claude:search" content="Game simulator barista. Pemain meracik kopi sesuai pesanan, menghentikan seduhan espresso tepat waktu, melayani antrean pelanggan di level tanpa batas, dengan tutorial animasi, dan membeli peningkatan kedai.">
 <style>
 :root{color-scheme:light;--bg:#e4eee9;--card:#fff;--ink:#14332c;--soft:#c9ddd5;--main:#0f6b55;--on:#fff;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f211d;--card:#193029;--ink:#e6f3ee;--soft:#2f4b43;--main:#6fd6b4;--on:#0f211d}}
@@ -21,7 +21,7 @@ h1,h2{font-family:Georgia,serif;margin:0}h1{font-size:22px}
 .bar i{display:block;height:100%;background:var(--main)}
 .station{display:flex;gap:12px;align-items:center}
 #cup{width:80px;height:104px;border:4px solid var(--ink);border-top:0;border-radius:0 0 22px 22px;display:flex;flex-direction:column-reverse;overflow:hidden;flex:none}
-#cup div{flex:0 0 22%;font-size:10px;text-align:center;line-height:20px;color:#fff}
+#cup div{flex:0 0 20%;font-size:10px;text-align:center;line-height:20px;color:#fff}
 #meter{position:relative;height:22px;background:var(--soft);border-radius:6px;margin:8px 0;overflow:hidden}
 #zone,#needle{position:absolute;top:0;bottom:0}#zone{background:#e9b93b}#needle{width:4px;background:var(--ink)}
 .btns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -29,6 +29,12 @@ button{font:600 14px system-ui,sans-serif;min-height:46px;border:2px solid var(-
 button.main{background:var(--main);color:var(--on)}
 button:disabled{opacity:.4;cursor:default}
 button:focus-visible{outline:3px solid #e9b93b}
+.hint{animation:pulse .7s infinite alternate;border-color:#e9b93b}
+@keyframes pulse{to{box-shadow:0 0 0 6px #e9b93b;transform:scale(1.04)}}
+.demo{width:90px;height:130px;margin:auto;border:4px solid var(--ink);border-top:0;border-radius:0 0 24px 24px;display:flex;flex-direction:column-reverse;overflow:hidden}
+.demo div{height:25%;flex:none;color:#fff;font-size:12px;text-align:center;line-height:30px;animation:drop .6s both}
+@keyframes drop{from{transform:translateY(-160px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.hint{animation:none;box-shadow:0 0 0 5px #e9b93b}}
 #msg{min-height:20px;text-align:center;font-weight:600}
 #screen{position:fixed;inset:0;background:#06140fd9;display:grid;place-items:center;padding:16px;overflow:auto}
 #screen[hidden]{display:none}
@@ -60,34 +66,39 @@ button:focus-visible{outline:3px solid #e9b93b}
 <div id="screen"><div id="box"></div></div>
 <script>
 const $=id=>document.getElementById(id);
-const ITEMS={es:['Es batu','#79b8d6',1],susu:['Susu','#b99a78',1],air:['Air','#5f93a8',1],aren:['Gula aren','#8a4b17',2],vanila:['Vanila','#b08d2c',3],karamel:['Karamel','#c0661c',4]};
+const ITEMS={es:['Es batu','#79b8d6',3],susu:['Susu','#b99a78',2],air:['Air','#5f93a8',1],aren:['Gula aren','#8a4b17',4],vanila:['Vanila','#b08d2c',5],karamel:['Karamel','#c0661c',7],busa:['Busa susu','#c9b59a',8],coklat:['Coklat','#5a2d1d',9]};
 const UP={mesin:['Mesin presisi','zona seduh lebih lebar'],sofa:['Sofa nyaman','pelanggan lebih sabar'],papan:['Papan menu','harga jual naik 10%']};
 const SAVE='barista-save';
 let G={day:1,wallet:0,up:{mesin:0,sofa:0,papan:0}};
-try{const s=JSON.parse(localStorage.getItem(SAVE));if(s&&s.day>=1&&s.day<=7&&s.up)G=s}catch(e){}
+try{const s=JSON.parse(localStorage.getItem(SAVE));if(s&&s.day>=1&&s.up)G=s}catch(e){}
 const save=()=>{try{localStorage.setItem(SAVE,JSON.stringify(G))}catch(e){}};
 let run=false,time=60,earn=0,queue=[],spawn=0,served=0,art=null,cup=[],brewing=false,pos=0,dir=1,zone=40;
 const rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
-const target=()=>120000+40000*G.day;
+const tut=()=>G.day<=10;
+const target=()=>tut()?40000+8000*G.day:Math.min(450000,240000+(G.day-10)*15000);
 let strikes=0,combo=0,nextQuiz=20,qa=null;
-const width=()=>Math.max(9,25-G.day*1.5-served*.8)+G.up.mesin*3;
+const width=()=>(tut()?28-G.day:Math.max(9,18-(G.day-10)*.5-served*.5))+G.up.mesin*3;
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const say=s=>$('msg').textContent=s;
 
 function order(){
-  const o={es:Math.random()<.5,base:pick(['air','susu']),shot:G.day>=3&&Math.random()<.35?2:1,sirup:null};
-  const s=['aren','vanila','karamel'].filter(k=>ITEMS[k][2]<=G.day);
-  if(s.length&&Math.random()<.55)o.sirup=pick(s);
+  const L=G.day,ok=k=>ITEMS[k][2]<=L,fresh=k=>ITEMS[k][2]===L;
+  const o={es:ok('es')&&(fresh('es')||Math.random()<.4),base:L>=2&&(L===2||Math.random()<.65)?'susu':'air',shot:L>=6&&(L===6||Math.random()<.3)?2:1,sirup:null,busa:false};
+  const sy=['aren','vanila','karamel','coklat'].filter(ok),nw=sy.find(fresh);
+  if(nw)o.sirup=nw;else if(sy.length&&Math.random()<.5)o.sirup=pick(sy);
+  if(o.sirup==='coklat')o.base='susu';
+  if(ok('busa')&&(fresh('busa')||(!o.sirup&&Math.random()<.3))){o.base='susu';o.sirup=null;o.busa=true}
   return o;
 }
 function name(o){
-  const n=o.base==='air'?'Americano':'Latte';
-  return n+(o.es?' dingin':' panas')+(o.shot>1?', 2 shot':'')+(o.sirup?', '+ITEMS[o.sirup][0].toLowerCase():'');
+  const n=o.busa?'Cappuccino':o.sirup==='coklat'?'Mocha':o.base==='air'?'Americano':'Latte';
+  return n+(o.es?' dingin':' panas')+(o.shot>1?', 2 shot':'')+(o.sirup&&o.sirup!=='coklat'?', '+ITEMS[o.sirup][0].toLowerCase():'');
 }
-const price=o=>(15000+(o.base==='susu'?5000:0)+(o.sirup?3000:0)+(o.shot>1?5000:0)+(o.es?2000:0))*(1+G.up.papan*.1);
+const need=o=>[o.base,o.es&&'es',o.sirup,o.busa&&'busa'].filter(Boolean);
+const price=o=>(15000+(o.base==='susu'?5000:0)+(o.sirup?3000:0)+(o.busa?3000:0)+(o.shot>1?5000:0)+(o.es?2000:0))*(1+G.up.papan*.1);
 function addCustomer(){
-  const max=Math.max(22,38-G.day*2)+G.up.sofa*6;
-  const vip=G.day>=2&&Math.random()<.2,m=vip?max*.6:max;
+  const max=(tut()?60:Math.max(20,38-(G.day-10)))+G.up.sofa*6;
+  const vip=G.day>=10&&Math.random()<.2,m=vip?max*.6:max;
   queue.push({o:order(),vip,max:m,left:m,face:vip?'🤵 VIP':pick(['🧑','👩','👨','🧕','👴','👩‍🎓'])});
   renderQueue();
 }
@@ -105,12 +116,12 @@ function renderCup(){
   }).join('');
 }
 function hud(){
-  $('hDay').textContent='Hari '+G.day+'/7 '+'❤️'.repeat(Math.max(0,3-strikes))+(combo>1?' Combo x'+combo:'');
+  $('hDay').textContent='Level '+G.day+' '+'❤️'.repeat(Math.max(0,3-strikes))+(combo>1?' Combo x'+combo:'');
   $('hTime').textContent='Sisa '+Math.ceil(Math.max(0,time))+' dtk';
   $('hEarn').textContent=rp(earn)+' / '+rp(target());
 }
 function buttons(){
-  $('btns').innerHTML=Object.keys(ITEMS).map(k=>'<button data-k="'+k+'"'+(ITEMS[k][2]>G.day?' disabled':'')+'>'+ITEMS[k][0]+(ITEMS[k][2]>G.day?' (hari '+ITEMS[k][2]+')':'')+'</button>').join('');
+  $('btns').innerHTML=Object.keys(ITEMS).map(k=>'<button data-k="'+k+'"'+(ITEMS[k][2]>G.day?' disabled':'')+'>'+ITEMS[k][0]+(ITEMS[k][2]>G.day?' (level '+ITEMS[k][2]+')':'')+'</button>').join('');
 }
 function clearCup(){cup=[];brewing=false;pos=0;$('brew').textContent='Mulai seduh';renderCup();$('needle').style.left='0%'}
 function newZone(){zone=30+Math.random()*(65-width());$('zone').style.left=zone+'%';$('zone').style.width=width()+'%'}
@@ -137,8 +148,8 @@ $('serve').onclick=()=>{
   if(!run)return;
   if(brewing)return say('Hentikan seduhan dulu.');
   const shots=cup.filter(x=>x.k==='shot');
-  const has=k=>cup.some(x=>x.k===k);
-  const match=c=>{const o=c.o;return shots.length===o.shot&&has('es')===o.es&&has(o.base)&&!has(o.base==='air'?'susu':'air')&&['aren','vanila','karamel'].every(k=>has(k)===(o.sirup===k))};
+  const got=cup.filter(x=>x.k!=='shot').map(x=>x.k);
+  const match=c=>shots.length===c.o.shot&&got.length===need(c.o).length&&need(c.o).every(k=>got.includes(k));
   const i=queue.findIndex(match);
   if(i<0){time-=5;combo=0;return say('Tidak ada pesanan seperti itu. Waktu berkurang 5 detik. Tekan Buang untuk mengulang.')}
   const c=queue[i],good=shots.every(x=>x.good);
@@ -156,14 +167,33 @@ function pause(){
   run=false;
   show('<h2>Dijeda</h2><button class="main" data-a="resume">Lanjutkan</button>');
 }
+const LES=[['Americano panas','Espresso ditambah air panas.'],['Latte panas','Espresso ditambah susu. Setelah disajikan, steam susu dan gambar latte art.'],['Minuman dingin','Pesanan dingin diberi es batu.'],['Gula aren','Pemanis khas dengan aroma karamel alami.'],['Vanila','Sirup vanila memberi aroma lembut.'],['Double shot','Seduh dua kali untuk rasa lebih kuat.'],['Karamel','Sirup manis bernuansa mentega.'],['Cappuccino','Espresso, susu, dan busa susu yang tebal.'],['Mocha','Latte dengan coklat.'],['Ujian akhir','Semua menu, plus pelanggan VIP. Setelah ini kamu mandiri.']];
+function demo(){
+  const L=G.day,k=[null,'air','susu','es','aren','vanila','shot','karamel','busa','coklat'][L]||'susu';
+  const list=L===1?['shot','air']:k==='air'||k==='susu'?['shot',k]:k==='shot'?['shot','shot','susu']:['shot','susu',k];
+  return '<div class="demo">'+list.map((x,i)=>'<div style="animation-delay:'+i*.9+'s;background:'+(x==='shot'?'#4a2a17':ITEMS[x][1])+'">'+(x==='shot'?'Espresso':ITEMS[x][0])+'</div>').join('')+'</div>';
+}
 function intro(){
-  show('<h2>Hari '+G.day+' dari 7</h2><div>Target: <b>'+rp(target())+'</b> dalam 75 detik.<br>Awas: 3 pelanggan pergi berarti gagal. Ada VIP (bayar 2x, tidak sabaran), combo, dan kuis dadakan 7 detik.<br>Isi gelas sesuai pesanan (urutan bebas), seduh espresso, lalu tekan Sajikan. Zona kuning menyempit setiap pelanggan dilayani. Latte panas memberi bonus steam susu dan latte art. Latte pakai susu, Americano pakai air. Pesanan dingin pakai es batu.</div><button class="main" data-a="start">Buka kedai</button>'+(G.day>1?'<button data-a="reset">Mulai dari hari 1</button>':''));
+  const l=tut()&&LES[G.day-1];
+  show('<h2>Level '+G.day+(l?': '+l[0]:': Mandiri')+'</h2>'+(l?demo()+'<div>'+l[1]+'<br>Ikuti tombol yang berdenyut kuning. Saat menyeduh, hentikan jarum di zona kuning.</div>':'<div>Tanpa petunjuk. 3 pelanggan pergi berarti gagal. Kuis dadakan bisa muncul kapan saja.</div>')+'<div>Target: <b>'+rp(target())+'</b> dalam 75 detik.</div><button class="main" data-a="start">Buka kedai</button>'+(G.day>1?'<button data-a="reset">Mulai dari level 1</button>':''));
+}
+let lit=null;
+function hint(){
+  let el=null;
+  if(run&&tut()&&queue.length){
+    const o=queue[0].o,want=need(o),have=cup.filter(x=>x.k!=='shot').map(x=>x.k),sh=cup.filter(x=>x.k==='shot');
+    if(brewing)el=$('brew');
+    else if(have.some(k=>!want.includes(k))||sh.length>o.shot||sh.some(x=>!x.good))el=$('trash');
+    else if(sh.length<o.shot)el=$('brew');
+    else{const m=want.find(k=>!have.includes(k));el=m?$('btns').querySelector('[data-k="'+m+'"]'):$('serve')}
+  }
+  if(el!==lit){if(lit)lit.classList.remove('hint');if(el)el.classList.add('hint');lit=el}
 }
 function shop(){
   show('<h2>Belanja peningkatan</h2><div>Tabungan: <b>'+rp(G.wallet)+'</b></div>'+Object.keys(UP).map(k=>{
     const l=G.up[k],cost=80000*(l+1);
     return '<button data-a="buy" data-u="'+k+'"'+(l>=3||G.wallet<cost?' disabled':'')+'>'+UP[k][0]+' ('+l+'/3): '+UP[k][1]+', '+(l>=3?'maksimal':rp(cost))+'</button>';
-  }).join('')+'<button class="main" data-a="next">Lanjut ke hari '+G.day+'</button>');
+  }).join('')+'<button class="main" data-a="next">Lanjut ke level '+G.day+'</button>');
 }
 function start(){
   run=true;time=75;strikes=0;combo=0;nextQuiz=18;qa=null;earn=0;queue=[];spawn=5;served=0;art=null;
@@ -171,12 +201,8 @@ function start(){
 }
 function endDay(){
   run=false;brewing=false;
-  if(earn<target()||strikes>=3)return show('<h2>'+(strikes>=3?'Reputasi kedai habis':'Target belum tercapai')+'</h2><div>Kamu dapat '+rp(earn)+' dari '+rp(target())+'.</div><button class="main" data-a="start">Ulangi hari ini</button>');
+  if(earn<target()||strikes>=3)return show('<h2>'+(strikes>=3?'Reputasi kedai habis':'Target belum tercapai')+'</h2><div>Kamu dapat '+rp(earn)+' dari '+rp(target())+'.</div><button class="main" data-a="start">Ulangi level ini</button>');
   G.wallet+=earn;
-  if(G.day>=7){
-    const w=G.wallet;G={day:1,wallet:0,up:{mesin:0,sofa:0,papan:0}};save();
-    return show('<h2>Kamu barista andal!</h2><div>Tujuh hari selesai dengan tabungan '+rp(w)+'.</div><button class="main" data-a="intro">Main lagi</button>');
-  }
   G.day++;save();quiz();
 }
 $('box').onclick=e=>{
@@ -189,9 +215,9 @@ $('box').onclick=e=>{
   else if(a==='done')finishArt(score());
   else if(a==='skip')finishArt(0);
   else if(a==='q'){
-    const ok=+e.target.dataset.i===Q[G.day-2][2];
+    const ok=+e.target.dataset.i===Q[(G.day-2)%Q.length][2];
     if(ok){G.wallet+=20000;save()}
-    show('<h2>'+(ok?'Benar! +Rp20.000':'Belum tepat')+'</h2><div>'+Q[G.day-2][3]+'</div><button class="main" data-a="shop">Lanjut belanja</button>');
+    show('<h2>'+(ok?'Benar! +Rp20.000':'Belum tepat')+'</h2><div>'+Q[(G.day-2)%Q.length][3]+'</div><button class="main" data-a="shop">Lanjut belanja</button>');
   }
   else if(a==='shop')shop();
   else if(a==='s')answer(+e.target.dataset.i);
@@ -206,13 +232,16 @@ const Q=[
 ['Gilingan untuk espresso sebaiknya?',['Kasar','Sedang','Halus'],2,'Gilingan halus menahan air cukup lama di bawah tekanan.'],
 ['Waktu seduh espresso yang umum?',['5–10 detik','25–30 detik','2–3 menit'],1,'Sekitar 25–30 detik adalah patokan awal yang lazim.'],
 ['Kopi mana yang kafeinnya lebih tinggi?',['Arabika','Robusta','Sama saja'],1,'Robusta mengandung kira-kira dua kali kafein arabika.'],
-['Americano dibuat dari?',['Espresso dan air','Espresso dan susu','Kopi tubruk dan es'],0,'Americano adalah espresso yang ditambah air.']];
+['Americano dibuat dari?',['Espresso dan air','Espresso dan susu','Kopi tubruk dan es'],0,'Americano adalah espresso yang ditambah air.'],
+['Ciri utama cappuccino?',['Busa susu tebal','Pakai air soda','Tanpa espresso'],0,'Cappuccino punya lapisan busa lebih tebal daripada latte.'],
+['Rasio seduh espresso yang umum?',['1:2','1:10','1:16'],0,'Misalnya 18 gram bubuk menghasilkan sekitar 36 gram espresso.'],
+['Mocha adalah latte dengan tambahan?',['Teh','Coklat','Lemon'],1,'Mocha memadukan espresso, susu, dan coklat.']];
 function quiz(){
-  const q=Q[G.day-2];
+  const q=Q[(G.day-2)%Q.length];
   show('<h2>Kuis barista</h2><div>'+q[0]+'</div>'+q[1].map((o,i)=>'<button data-a="q" data-i="'+i+'">'+o+'</button>').join(''));
 }
 function popQuiz(){
-  const q=pick(Q);run=false;qa={q,t:7};nextQuiz=22-G.day;
+  const q=pick(Q);run=false;qa={q,t:7};nextQuiz=Math.max(11,22-(G.day-10));
   show('<h2>Kuis dadakan!</h2><div id="qt"></div><div>'+q[0]+'</div>'+q[1].map((o,i)=>'<button data-a="s" data-i="'+i+'">'+o+'</button>').join(''));
   if(document.activeElement)document.activeElement.blur();
 }
@@ -270,7 +299,7 @@ function step(dt){
   if(!run)return;
   time-=dt;spawn-=dt;
   if(brewing){
-    pos+=dir*dt*(55+G.day*4);
+    pos+=dir*dt*(tut()?40+G.day*3:Math.min(130,75+(G.day-10)*3));
     if(pos>=99){pos=99;dir=-1}else if(pos<=0){pos=0;dir=1}
     $('needle').style.left=pos+'%';
   }
@@ -283,10 +312,10 @@ function step(dt){
     if(strikes>=3){hud();return endDay()}
   }
   nextQuiz-=dt;
-  if(nextQuiz<=0&&!brewing&&time>10)return popQuiz();
+  if(!tut()&&nextQuiz<=0&&!brewing&&time>10)return popQuiz();
   if(!queue.length)spawn=Math.min(spawn,1.5);
-  if(spawn<=0){if(queue.length<3)addCustomer();spawn=Math.max(5,10-G.day*.7)}
-  bars();hud();
+  if(spawn<=0){if(queue.length<3)addCustomer();spawn=tut()?9:Math.max(5,9-(G.day-10)*.3)}
+  bars();hud();hint();
   if(time<=0)endDay();
 }
 let last=null;
